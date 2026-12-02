@@ -299,6 +299,10 @@ pub struct Lighting {
     rng: Rng,
     /// When the lamps were last moved on.
     last: Option<f64>,
+    /// When the next bulb starts to play up, and how often they were set
+    /// to, to draw afresh when that changes.
+    next_failure: Option<f64>,
+    failures_for: Option<Failures>,
     glass: Vec<Glass>,
     smoke: Vec<Puff>,
     /// Bulbs that have blown since [`Lighting::take_pops`] was last asked,
@@ -314,6 +318,8 @@ impl Lighting {
             lamps: Vec::new(),
             rng,
             last: None,
+            next_failure: None,
+            failures_for: None,
             glass: Vec::new(),
             smoke: Vec::new(),
             pops: Vec::new(),
@@ -322,16 +328,30 @@ impl Lighting {
     }
 
     /// Moves the lamps on to `time`, for a board lit by `n` lamps. Whether
-    /// anything is changing, so the board should be drawn again soon. The
-    /// time since the last call is measured, not taken from the frame rate,
-    /// as a still board is only drawn about once a second.
+    /// anything is changing, so the board should be drawn again soon; when
+    /// nothing is, [`Lighting::next_event`] says when it next will. A still
+    /// board may be drawn only once a minute.
     pub fn update(&mut self, n: usize, time: f64, failures: Failures, replace: Replace) -> bool {
-        let dt = self.last.map_or(0.0, |last| (time - last).clamp(0.0, 2.0));
+        let gap = self.last.map_or(0.0, |last| (time - last).max(0.0));
+        let dt = gap.min(2.0);
         self.last = Some(time);
         self.lamps.resize(n, Lamp::new());
-        // A new problem somewhere on the board, now and then.
-        if let Some(every) = failures.every() {
-            if self.rng.between(0.0, 1.0) < dt / every {
+        // When the next bulb plays up is drawn at random, as often as asked
+        // on average, so the board needn't be drawn just to roll the dice.
+        if self.failures_for != Some(failures) {
+            self.failures_for = Some(failures);
+            self.next_failure = failures.every().map(|every| time + self.wait(every));
+        }
+        // Only the time the clock is running counts: not a gap while the
+        // computer slept.
+        if gap > 60.0 {
+            if let Some(at) = &mut self.next_failure {
+                *at += gap;
+            }
+        }
+        if let (Some(at), Some(every)) = (self.next_failure, failures.every()) {
+            if time >= at {
+                self.next_failure = Some(time + self.wait(every));
                 let pick = self.rng.between(0.0, n as f64) as usize;
                 if let Some(lamp) = self.lamps.get_mut(pick.min(n.saturating_sub(1))) {
                     if lamp.state == State::Lit {
@@ -428,6 +448,29 @@ impl Lighting {
                 .iter()
                 .any(|g| time - g.at < (FALL + 0.3) as f64 || g.swept.is_some());
         busy
+    }
+
+    /// A wait, in seconds, until the next of something that comes `every`
+    /// seconds on average, at random.
+    fn wait(&mut self, every: f64) -> f64 {
+        -every * (1.0 - self.rng.between(0.0, 1.0)).max(1e-12).ln()
+    }
+
+    /// When the lamps next need the board drawn, if nothing else is going
+    /// on: a bulb starting to play up, or one being replaced.
+    pub fn next_event(&self) -> Option<f64> {
+        let replaced = self
+            .lamps
+            .iter()
+            .filter_map(|l| match l.state {
+                State::Dead { until } if until.is_finite() => Some(until),
+                _ => None,
+            })
+            .fold(None, |m: Option<f64>, t| Some(m.map_or(t, |m| m.min(t))));
+        match (self.next_failure, replaced) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 
     /// Makes a bulb that's lit blow, after a moment's flickering: the one at
@@ -1041,6 +1084,26 @@ mod tests {
         assert!(l.take_pops().0.is_empty());
         assert!(l.smoke.is_empty());
         assert_eq!(l.glass.len(), 1);
+    }
+
+    #[test]
+    fn the_next_failure_is_known_ahead_and_a_sleep_does_not_count() {
+        let mut l = Lighting::new(Rng::with_seed(9));
+        l.update(3, 0.0, Failures::Never, Replace::Automatically);
+        assert_eq!(l.next_event(), None);
+        l.update(3, 1.0, Failures::Hourly, Replace::Automatically);
+        let at = l.next_event().expect("a failure to come");
+        assert!(at > 1.0);
+        // The computer sleeps for a day: the wait is put off by as long.
+        l.update(3, 1.0 + DAY, Failures::Hourly, Replace::Automatically);
+        assert!((l.next_event().unwrap() - (at + DAY)).abs() < 1.0);
+        // Nothing happens before it, and something does once it comes.
+        let at = l.next_event().unwrap();
+        l.update(3, at - 0.5, Failures::Hourly, Replace::Automatically);
+        assert!(l.lamps.iter().all(|x| x.state == State::Lit));
+        l.update(3, at, Failures::Hourly, Replace::Automatically);
+        assert!(l.lamps.iter().any(|x| x.state != State::Lit));
+        assert!(l.next_event().unwrap() > at);
     }
 
     #[test]

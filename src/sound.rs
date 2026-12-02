@@ -326,6 +326,10 @@ impl Clatter {
     /// Adds the clicks under way to `out`, interleaved stereo, the clicks at
     /// `volume` and the chime at its own.
     pub fn render(&mut self, out: &mut [f32], volume: f32) {
+        // Nothing playing, as is usual: silence, at no cost.
+        if !self.voices.iter().any(|v| v.live) && !self.tones.iter().any(|t| t.live) {
+            return;
+        }
         let life = (LIFE * self.rate) as u32;
         for frame in out.as_chunks_mut::<2>().0 {
             let (mut l, mut r) = (0.0, 0.0);
@@ -503,6 +507,18 @@ mod tests {
         assert!(out.iter().all(|x| x.is_finite()));
         // Silent once every voice is done.
         assert!(out[out.len() - 200..].iter().all(|&x| x == 0.0));
+    }
+
+    #[test]
+    fn with_nothing_playing_it_stays_silent() {
+        let mut c = Clatter::new(48_000.0, Rng::with_seed(2));
+        let mut out = vec![0.0; 2 * 4800];
+        c.render(&mut out, 1.0);
+        assert!(out.iter().all(|&x| x == 0.0));
+        // And a click still sounds after the silence.
+        c.trigger(click(32.0, false));
+        c.render(&mut out, 1.0);
+        assert!(out.iter().any(|&x| x != 0.0));
     }
 
     #[test]

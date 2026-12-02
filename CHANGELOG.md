@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Lighter on the computer.** The clock rests between changes instead of redrawing twice a second: with seconds hidden, a still board is drawn once a minute, as the time moves on, and when a chime, a snooze, a refresh or a bulb is due. Moving cards, lamps and smoke are drawn at up to sixty frames a second, not as fast as the screen allows. Cards at rest go to the graphics card in one batch rather than one for every half of every card, and the sound does no work while it's silent.
+
 ## 1.2.1 – 2026-11-02
 
 - **The janitor has a hand brush** now, at Oscar's suggestion: a short wooden one with dark bristles, kept low along the foot of the board, instead of a broom. It sweeps back and forth: a push, a short draw back with the bristles lifted, and another push, the glass staying where each push left it.

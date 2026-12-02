@@ -1508,12 +1508,50 @@ impl ClockApp {
         }
 
         if busy {
-            ctx.request_repaint();
+            // Moving: about sixty frames a second is plenty, even on a
+            // screen that could show more.
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
         } else {
-            // Wake for the next second.
-            let ms = 1000 - Utc::now().timestamp_subsec_millis().min(999);
-            ctx.request_repaint_after(std::time::Duration::from_millis(ms as u64 + 5));
+            ctx.request_repaint_after(self.next_wake(time));
         }
+    }
+
+    /// How long the board can sleep, with nothing moving, before something
+    /// on it changes: the next minute, or second if seconds are showing;
+    /// an alarm's chime or the end of its snooze; a refresh at random; the
+    /// lamps; or another go at opening the sound output.
+    fn next_wake(&self, time: f64) -> std::time::Duration {
+        let now = chrono::Local::now();
+        let into = now.timestamp_subsec_millis().min(999) as f64 / 1000.0;
+        let mut wait = if self.saved.seconds || self.settings_open {
+            1.0 - into
+        } else {
+            60.0 - now.second() as f64 - into
+        } + 0.005;
+        let mut soon = |at: f64| {
+            if at > time {
+                wait = wait.min(at - time);
+            }
+        };
+        let unix = Utc::now().timestamp();
+        for r in &self.ringing {
+            match r.snoozed_until {
+                Some(until) => soon(time + (until - unix) as f64),
+                None => soon(self.next_chime),
+            }
+        }
+        if let Some((at, _)) = self.next_random {
+            soon(at);
+        }
+        if self.sound_applied && self.sound.is_none() {
+            soon(self.sound_retry);
+        }
+        if self.saved.lighting != Mood::Off {
+            if let Some(at) = self.lighting.next_event() {
+                soon(at);
+            }
+        }
+        std::time::Duration::from_secs_f64(wait.max(0.005))
     }
 }
 

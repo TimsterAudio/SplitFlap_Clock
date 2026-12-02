@@ -255,13 +255,25 @@ impl Flap {
         painter.rect_filled(rect.shrink2(egui::vec2(0.0, h * 0.02)), r, look.split);
         painter.rect_filled(top, top_r, look.top);
         painter.rect_filled(bottom, bottom_r, look.bottom);
-        let under = if flipping { &self.prev } else { &self.cur };
-        painter
-            .with_clip_rect(top.intersect(painter.clip_rect()))
-            .add(glyph(painter, rect, &self.cur, font, look.ink));
-        painter
-            .with_clip_rect(bottom.intersect(painter.clip_rect()))
-            .add(glyph(painter, rect, under, font, look.ink));
+        if flipping {
+            painter
+                .with_clip_rect(top.intersect(painter.clip_rect()))
+                .add(glyph(painter, rect, &self.cur, font, look.ink));
+            painter
+                .with_clip_rect(bottom.intersect(painter.clip_rect()))
+                .add(glyph(painter, rect, &self.prev, font, look.ink));
+        } else {
+            // A card at rest shows one symbol whole: drawn in one piece,
+            // with the split painted back across it, it looks the same as
+            // two clipped halves, and the whole board goes to the graphics
+            // card in a few batches instead of one for every half.
+            painter.add(glyph(painter, rect, &self.cur, font, look.ink));
+            painter.rect_filled(
+                Rect::from_min_max(pos2(rect.min.x, top.max.y), pos2(rect.max.x, bottom.min.y)),
+                0.0,
+                look.split,
+            );
+        }
 
         if flipping {
             if p < 0.5 {
@@ -512,6 +524,51 @@ fn darken(c: Color32, k: f32) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A board of cards at rest goes to the graphics card in one batch,
+    /// not one for every half of every card: each batch costs a call to
+    /// the graphics driver, and those cost the most time.
+    #[test]
+    fn cards_at_rest_are_drawn_in_one_batch() {
+        let ctx = Context::default();
+        let look = Look {
+            top: Color32::from_gray(36),
+            bottom: Color32::from_gray(29),
+            split: Color32::from_gray(4),
+            hinge: Color32::from_gray(70),
+            ink: Color32::from_rgb(244, 196, 48),
+        };
+        let mut flaps: Vec<Flap> = (0..60)
+            .map(|_| Flap::new(Drum::Alpha, 0.0, 0.0, 1.0))
+            .collect();
+        for (i, f) in flaps.iter_mut().enumerate() {
+            f.set(&ALPHA[i % 26 + 1..i % 26 + 2]);
+            for k in 0..60 {
+                f.tick(k as f64, 1.0);
+            }
+        }
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                pos2(0.0, 0.0),
+                egui::vec2(800.0, 500.0),
+            )),
+            time: Some(1000.0),
+            ..Default::default()
+        };
+        let font = FontId::proportional(28.0);
+        let out = ctx.run_ui(input, |ui| {
+            let painter = ui.painter().clone();
+            for (i, f) in flaps.iter().enumerate() {
+                assert!(!f.busy(1000.0));
+                let at = pos2((i % 12) as f32 * 60.0, (i / 12) as f32 * 90.0);
+                let card = Rect::from_min_size(at, egui::vec2(50.0, 80.0));
+                f.draw(ui.ctx(), &painter, card, &font, &look);
+            }
+        });
+        let mut out = out;
+        out.textures_delta.clear();
+        assert_eq!(ctx.tessellate(out.shapes, 1.0).len(), 1);
+    }
 
     #[test]
     fn steps_go_forward_and_wrap() {
