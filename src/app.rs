@@ -71,14 +71,26 @@ impl Saved {
 }
 const WHITE: Color32 = Color32::from_rgb(236, 234, 226);
 
-/// What draws the board on Windows: OpenGL, as everywhere else, or
-/// DirectX, Windows's own, which can be lighter on it.
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, Debug)]
+/// What draws the board on Windows: DirectX, Windows's own, much the
+/// lighter there, or OpenGL, as everywhere else.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
 pub enum Graphics {
-    #[default]
     OpenGl,
     DirectX,
 }
+
+impl Default for Graphics {
+    fn default() -> Self {
+        if cfg!(windows) {
+            Graphics::DirectX
+        } else {
+            Graphics::OpenGl
+        }
+    }
+}
+
+/// Set for a clock started again with OpenGL because DirectX wouldn't do.
+pub const OPENGL_AFTER_ALL: &str = "SPLITFLAP_OPENGL";
 
 /// Light or dark, for the menus and the settings window.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -393,7 +405,7 @@ impl Default for Saved {
             alarm_volume: 0.8,
             bulb_volume: 0.6,
             dimmer: 1.0,
-            graphics: Graphics::OpenGl,
+            graphics: Graphics::default(),
         }
     }
 }
@@ -747,6 +759,11 @@ impl ClockApp {
             .and_then(|s| eframe::get_value(s, eframe::APP_KEY))
             .unwrap_or_default();
         saved.number();
+        // DirectX wouldn't do on this computer: OpenGL from now on, rather
+        // than trying again every start. It can be chosen again in Settings.
+        if std::env::var_os(OPENGL_AFTER_ALL).is_some() {
+            saved.graphics = Graphics::OpenGl;
+        }
         // Bulbs that were out, to be replaced by hand, still are.
         let mut lighting = Lighting::new(Rng::seeded());
         if saved.replace == Replace::ByHand {

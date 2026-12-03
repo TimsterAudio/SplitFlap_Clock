@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.2.2 – 2026-12-03
 
 - **Lighter on the computer.** The clock rests between changes instead of redrawing twice a second: with seconds hidden, a still board is drawn once a minute, as the time moves on, and when a chime, a snooze, a refresh or a bulb is due. Moving cards, lamps and smoke are drawn at up to sixty frames a second, not as fast as the screen allows. Cards at rest go to the graphics card in one batch rather than one for every half of every card, and the sound does no work while it's silent. It no longer waits on the screen's refresh as well, which kept some graphics drivers busy on the processor for every frame, so seconds ticking over cost far less.
-- **Drawing with DirectX** on Windows, if you choose: Settings, Window and About, **Drawing with** OpenGL or DirectX, from the next start (**Restart now** does it straight away). DirectX is Windows's own, and can be much lighter on it. If DirectX can't run on the graphics card itself, the clock starts with OpenGL instead.
+- **Drawing with DirectX** on Windows, now the standard there: DirectX is Windows's own, and much the lighter on it, with seconds ticking over at a fraction of the work. If DirectX can't run on the graphics card itself, the clock starts with OpenGL instead, and remembers. To choose, Settings, Window and About, **Drawing with** DirectX or OpenGL, from the next start (**Restart now** does it straight away). Thanks to Craig for measuring each try.
+- The user guide covers Drawing with, and what to do if the clock looks wrong on Windows.
 
 ## 1.2.1 – 2026-11-02
 

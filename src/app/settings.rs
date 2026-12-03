@@ -1600,7 +1600,7 @@ impl ClockApp {
                 row(
                     ui,
                     "Drawing with",
-                    "DirectX is Windows's own, and can be lighter on it",
+                    "DirectX is Windows's own, and much the lighter on it",
                     |ui| {
                         segmented(
                             ui,

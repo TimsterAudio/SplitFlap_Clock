@@ -42,8 +42,8 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     #[cfg(windows)]
-    let directx =
-        saved.graphics == app::Graphics::DirectX && std::env::var_os(OPENGL_AFTER_ALL).is_none();
+    let directx = saved.graphics == app::Graphics::DirectX
+        && std::env::var_os(app::OPENGL_AFTER_ALL).is_none();
     #[cfg(windows)]
     if directx {
         options.renderer = eframe::Renderer::Wgpu;
@@ -60,17 +60,13 @@ fn main() -> eframe::Result {
     if directx && result.is_err() {
         if let Ok(exe) = std::env::current_exe() {
             let _ = std::process::Command::new(exe)
-                .env(OPENGL_AFTER_ALL, "1")
+                .env(app::OPENGL_AFTER_ALL, "1")
                 .spawn();
             return Ok(());
         }
     }
     result
 }
-
-/// Set for a clock started again with OpenGL when DirectX wouldn't do.
-#[cfg(windows)]
-const OPENGL_AFTER_ALL: &str = "SPLITFLAP_OPENGL";
 
 /// Drawing with DirectX 12 on Windows, on a graphics card: one that only
 /// draws on the processor, as Windows offers where the card has no DirectX
