@@ -1595,6 +1595,30 @@ impl ClockApp {
                     ],
                 );
             });
+            if cfg!(windows) {
+                divider(ui);
+                row(
+                    ui,
+                    "Drawing with",
+                    "DirectX is Windows's own, and can be lighter on it",
+                    |ui| {
+                        segmented(
+                            ui,
+                            &mut s.graphics,
+                            &[(Graphics::OpenGl, "OpenGL"), (Graphics::DirectX, "DirectX")],
+                        );
+                    },
+                );
+                if s.graphics != self.drawing_with {
+                    row(ui, "", "Takes effect when the clock next starts", |ui| {
+                        if ui.button("Restart now").clicked() {
+                            self.restart = true;
+                            ui.ctx()
+                                .send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close);
+                        }
+                    });
+                }
+            }
         });
         card(ui, "START", |ui| {
             row(

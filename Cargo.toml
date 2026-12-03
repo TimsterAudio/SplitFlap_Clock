@@ -26,6 +26,8 @@ winit = { version = "0.30", default-features = false, features = ["x11"] }
 x11rb = "0.13"
 
 [target.'cfg(windows)'.dependencies]
+# DirectX, through wgpu, to draw with on Windows if asked.
+eframe = { version = "0.36", default-features = false, features = ["wgpu"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]

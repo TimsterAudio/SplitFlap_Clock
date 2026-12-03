@@ -71,6 +71,15 @@ impl Saved {
 }
 const WHITE: Color32 = Color32::from_rgb(236, 234, 226);
 
+/// What draws the board on Windows: OpenGL, as everywhere else, or
+/// DirectX, Windows's own, which can be lighter on it.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, Debug)]
+pub enum Graphics {
+    #[default]
+    OpenGl,
+    DirectX,
+}
+
 /// Light or dark, for the menus and the settings window.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum Theme {
@@ -299,6 +308,8 @@ pub struct Saved {
     pub bulb_volume: f32,
     /// The lamps' dimmer, 1 as the mood has them.
     pub dimmer: f32,
+    /// What draws the board, on Windows, from the next start.
+    pub graphics: Graphics,
 }
 
 impl Saved {
@@ -382,6 +393,7 @@ impl Default for Saved {
             alarm_volume: 0.8,
             bulb_volume: 0.6,
             dimmer: 1.0,
+            graphics: Graphics::OpenGl,
         }
     }
 }
@@ -703,6 +715,10 @@ pub struct ClockApp {
     /// ring it.
     armed: HashMap<u64, chrono::NaiveDateTime>,
     beer_open: bool,
+    /// What's drawing the board now, and whether to start the clock again
+    /// once it has closed, to draw with the other.
+    drawing_with: Graphics,
+    restart: bool,
     /// The settings page showing, and the place and alarm opened up there.
     page: settings::Page,
     open_place: Option<u64>,
@@ -764,6 +780,12 @@ impl ClockApp {
             ringing: Vec::new(),
             armed: HashMap::new(),
             beer_open: false,
+            drawing_with: if cc.gl.is_some() {
+                Graphics::OpenGl
+            } else {
+                Graphics::DirectX
+            },
+            restart: false,
             page: settings::Page::default(),
             open_place: None,
             open_alarm: None,
@@ -1587,6 +1609,15 @@ impl eframe::App for ClockApp {
         }
     }
 
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // Settings are saved by now, so the new clock reads them.
+        if self.restart {
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::process::Command::new(exe).spawn();
+            }
+        }
+    }
+
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, eframe::APP_KEY, &self.saved);
     }
@@ -1609,19 +1640,18 @@ const CLINK: &str = r"            \   |   /
 (__|  o     |  |     o  |__)
    |________|  |________|";
 
-/// Whether the clock was last set to hide its title bar, read before its
-/// window opens, so that it opens that way, rather than losing its title
-/// bar a moment later: Windows doesn't always tell the window how big it
-/// has become when it does.
-pub fn starts_frameless() -> bool {
-    let read = || -> Option<bool> {
+/// The settings as saved, read before the window opens, for what has to
+/// be settled then: whether the window has a title bar (opening without
+/// one, rather than losing it a moment later, which Windows doesn't always
+/// tell the window about), and what draws it.
+pub fn saved_at_start() -> Saved {
+    let read = || -> Option<Saved> {
         let dir = eframe::storage_dir(APP_ID)?;
         let text = std::fs::read_to_string(dir.join("app.ron")).ok()?;
         let all: HashMap<String, String> = ron::from_str(&text).ok()?;
-        let saved: Saved = ron::from_str(all.get(eframe::APP_KEY)?).ok()?;
-        Some(saved.frameless)
+        ron::from_str(all.get(eframe::APP_KEY)?).ok()
     };
-    read().unwrap_or(false)
+    read().unwrap_or_default()
 }
 
 /// The clock's name to the system, which names the folder its settings
@@ -1975,7 +2005,7 @@ mod tests {
         }
         let folder = eframe::storage_dir(APP_ID).unwrap();
         std::fs::create_dir_all(&folder).unwrap();
-        assert!(!starts_frameless());
+        assert!(!saved_at_start().frameless);
         let saved = Saved {
             frameless: true,
             ..Saved::default()
@@ -1983,7 +2013,7 @@ mod tests {
         let mut all = HashMap::new();
         all.insert(eframe::APP_KEY.to_string(), ron::to_string(&saved).unwrap());
         std::fs::write(folder.join("app.ron"), ron::to_string(&all).unwrap()).unwrap();
-        assert!(starts_frameless());
+        assert!(saved_at_start().frameless);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
