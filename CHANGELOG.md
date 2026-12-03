@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Lighter on the computer.** The clock rests between changes instead of redrawing twice a second: with seconds hidden, a still board is drawn once a minute, as the time moves on, and when a chime, a snooze, a refresh or a bulb is due. Moving cards, lamps and smoke are drawn at up to sixty frames a second, not as fast as the screen allows. Cards at rest go to the graphics card in one batch rather than one for every half of every card, and the sound does no work while it's silent.
+- **Lighter on the computer.** The clock rests between changes instead of redrawing twice a second: with seconds hidden, a still board is drawn once a minute, as the time moves on, and when a chime, a snooze, a refresh or a bulb is due. Moving cards, lamps and smoke are drawn at up to sixty frames a second, not as fast as the screen allows. Cards at rest go to the graphics card in one batch rather than one for every half of every card, and the sound does no work while it's silent. It no longer waits on the screen's refresh as well, which kept some graphics drivers busy on the processor for every frame, so seconds ticking over cost far less.
 
 ## 1.2.1 – 2026-11-02
 

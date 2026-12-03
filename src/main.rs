@@ -29,6 +29,14 @@ fn main() -> eframe::Result {
                 height: icon::SIZE,
             }),
         event_loop_builder: event_loop_builder(),
+        // The clock paces its own frames, about sixty a second at most
+        // while anything moves. Waiting for the screen's refresh as well
+        // keeps some graphics drivers busy on the processor the whole
+        // time, NVIDIA's OpenGL driver on Windows among them.
+        glow_options: eframe::egui_glow::GlowConfiguration {
+            vsync: false,
+            ..Default::default()
+        },
         ..Default::default()
     };
     eframe::run_native(
